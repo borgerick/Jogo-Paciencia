@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Paciência Minimalista</title>
+  <style>
+    :root{
+      --bg:#0f1724; --card:#ffffff; --card-back:#1f2937; --accent:#06b6d4;
+      --card-w:84px; --card-h:120px; --gap:12px;
+    }
+    body{margin:0;font-family:Inter,system-ui,Segoe UI,Roboto,Arial;background:linear-gradient(180deg,var(--bg),#071025);color:#e6eef6;display:flex;flex-direction:column;align-items:center;padding:18px;height:100vh;overflow:hidden}
+    header{width:100%;max-width:1100px;display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
+    h1{font-weight:600;font-size:18px;margin:0}
+    .controls{display:flex;gap:8px}
+    button{background:transparent;border:1px solid rgba(255,255,255,0.08);color:inherit;padding:8px 10px;border-radius:8px;cursor:pointer;transition:0.2s}
+    button:hover{border-color:var(--accent);color:var(--accent)}
+
+    .board{width:100%;max-width:1100px;display:flex;flex-direction:column;gap:16px}
+    .top-row{display:flex;gap:var(--gap);align-items:flex-start}
+    .pile{width:var(--card-w);height:var(--card-h);border-radius:8px;position:relative}
+
+    .stock, .waste, .foundation{min-width:var(--card-w)}
+    .foundations{display:flex;gap:var(--gap);margin-left:auto}
+
+    .tableau{display:flex;gap:var(--gap);margin-top:8px}
+    .column{width:var(--card-w);min-height:var(--card-h);position:relative}
+
+    .card{width:var(--card-w);height:var(--card-h);border-radius:8px;position:absolute;left:0;box-shadow:0 4px 8px rgba(2,6,23,0.6);user-select:none;cursor:grab;display:flex;flex-direction:column;justify-content:space-between;padding:8px;box-sizing:border-box;transition:transform 0.1s}
+    .card.face{background:#fff;color:#071025}
+    .card.back{background:var(--card-back);color:#fff;display:flex;align-items:center;justify-content:center}
+    .card .rank{font-weight:700;font-size:14px}
+    .card .suit{font-size:18px}
+    .red{color:#ef4444}
+    .black{color:#111827}
+    .placeholder{width:var(--card-w);height:var(--card-h);border-radius:8px;border:2px dashed rgba(255,255,255,0.04);display:flex;align-items:center;justify-content:center;color:rgba(255,255,255,0.05)}
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Paciência — Dica e Clique no Baralho</h1>
+    <div class="controls">
+      <button id="newBtn">Novo jogo</button>
+      <button id="hintBtn">Dica</button>
+    </div>
+  </header>
+  <main class="board">
+    <div class="top-row">
+      <div class="stock pile" id="stock"></div>
+      <div class="waste pile" id="waste"></div>
+      <div class="foundations" id="foundations"></div>
+    </div>
+    <div class="tableau" id="tableau"></div>
+  </main>
+<script>
+const SUITS=['♠','♥','♦','♣'];
+const RANKS=['A','2','3','4','5','6','7','8','9','10','J','Q','K'];
+let deck=[],foundations=[[],[],[],[]],tableau=[[],[],[],[],[],[],[]],stock=[],waste=[];
+
+function createDeck(){const d=[];for(let s=0;s<4;s++){for(let r=0;r<13;r++)d.push({suit:SUITS[s],rank:RANKS[r],color:(s===1||s===2)?'red':'black'});}return d;}
+function shuffle(a){for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];}}
+
+function newGame(){deck=createDeck();shuffle(deck);foundations=[[],[],[],[]];tableau=[[],[],[],[],[],[],[]];waste=[];stock=[];let ptr=0;for(let c=0;c<7;c++){for(let i=0;i<=c;i++){const card={...deck[ptr++],face:i===c};tableau[c].push(card);}}for(;ptr<deck.length;ptr++)stock.push({...deck[ptr],face:false});render();}
+
+function render(){const stockEl=document.getElementById('stock');stockEl.innerHTML='';const wasteEl=document.getElementById('waste');wasteEl.innerHTML='';const foundationsEl=document.getElementById('foundations');foundationsEl.innerHTML='';
+  stockEl.onclick=()=>drawFromStock();
+  if(stock.length>0){const el=makeCardEl(stock[stock.length-1],false);el.classList.add('back');stockEl.appendChild(el);}else{stockEl.innerHTML='<div class="placeholder">Clique p/ reciclar</div>';
+  stockEl.onclick=()=>{if(waste.length>0){while(waste.length){const c=waste.shift();c.face=false;stock.push(c);}render();}};}
+  if(waste.length>0){const el=makeCardEl(waste[waste.length-1],true);el.draggable=true;el.ondragstart=(e)=>onDragStart(e,'waste');wasteEl.appendChild(el);}else{wasteEl.innerHTML='<div class="placeholder">Waste</div>';}
+  for(let i=0;i<4;i++){const f=foundations[i];const fEl=document.createElement('div');fEl.className='pile';fEl.ondragover=(e)=>e.preventDefault();fEl.ondrop=(e)=>onDropFoundation(e,i);if(f.length===0)fEl.innerHTML='<div class="placeholder">Topo</div>';else fEl.appendChild(makeCardEl(f[f.length-1],true));foundationsEl.appendChild(fEl);}
+  const tab=document.getElementById('tableau');tab.innerHTML='';for(let c=0;c<7;c++){const col=document.createElement('div');col.className='column';col.dataset.col=c;col.ondragover=(e)=>e.preventDefault();col.ondrop=(e)=>onDropColumn(e,c);const stack=tableau[c];stack.forEach((card,idx)=>{const el=makeCardEl(card,card.face);el.style.top=(idx*26)+'px';if(card.face){el.draggable=true;el.ondragstart=(e)=>onDragStart(e,'tableau',c,idx);}col.appendChild(el);});tab.appendChild(col);}}
+
+function makeCardEl(card,faceUp){const el=document.createElement('div');el.className='card';if(!faceUp){el.classList.add('back');el.textContent='🂠';return el;}el.classList.add('face');const rank=document.createElement('div');rank.className='rank';rank.textContent=card.rank;const suit=document.createElement('div');suit.className='suit';suit.textContent=card.suit;if(card.color==='red'){rank.classList.add('red');suit.classList.add('red');}else{rank.classList.add('black');suit.classList.add('black');}el.appendChild(rank);el.appendChild(suit);return el;}
+
+function drawFromStock(){if(stock.length===0){if(waste.length>0){while(waste.length){const c=waste.shift();c.face=false;stock.push(c);} }else{return;}}else{const c=stock.pop();c.face=true;waste.push(c);}render();}
+
+function onDragStart(e,type,col,idx){e.dataTransfer.setData('type',type);if(type==='tableau'){e.dataTransfer.setData('col',col);e.dataTransfer.setData('idx',idx);} }
+function onDropColumn(e,destCol){const type=e.dataTransfer.getData('type');if(type==='waste'){const card=waste[waste.length-1];if(canPlaceOnColumn(card,destCol)){tableau[destCol].push(card);waste.pop();render();}}
+  else if(type==='tableau'){const fromCol=parseInt(e.dataTransfer.getData('col'));const idx=parseInt(e.dataTransfer.getData('idx'));const moving=tableau[fromCol].slice(idx);if(canPlaceSequenceOnColumn(moving,destCol)){tableau[destCol]=tableau[destCol].concat(moving);tableau[fromCol]=tableau[fromCol].slice(0,idx);flipTop(fromCol);render();}}}
+function onDropFoundation(e,fIndex){const type=e.dataTransfer.getData('type');if(type==='waste'){const card=waste[waste.length-1];if(canPlaceOnFoundation(card,fIndex)){foundations[fIndex].push(card);waste.pop();render();}}
+  else if(type==='tableau'){const fromCol=parseInt(e.dataTransfer.getData('col'));const idx=parseInt(e.dataTransfer.getData('idx'));if(idx!==tableau[fromCol].length-1)return;const card=tableau[fromCol].pop();if(canPlaceOnFoundation(card,fIndex)){foundations[fIndex].push(card);flipTop(fromCol);}else{tableau[fromCol].push(card);}render();}}
+function canPlaceOnColumn(card,destCol){const dest=tableau[destCol];if(dest.length===0)return card.rank==='K';const top=dest[dest.length-1];return isOppositeColor(card,top)&&rankValue(card.rank)===rankValue(top.rank)-1;}
+function canPlaceSequenceOnColumn(seq,destCol){return canPlaceOnColumn(seq[0],destCol);}
+function isOppositeColor(a,b){return a.color!==b.color;}
+function rankValue(r){return RANKS.indexOf(r)+1;}
+function flipTop(col){const st=tableau[col];if(st.length>0){const top=st[st.length-1];if(!top.face)top.face=true;}}
+function canPlaceOnFoundation(card,fIndex){const f=foundations[fIndex];if(f.length===0)return card.rank==='A';const top=f[f.length-1];return card.suit===top.suit&&rankValue(card.rank)===rankValue(top.rank)+1;}
+
+// DICA: destaca um movimento possível
+function showHint(){
+  // Verifica carta do waste para tableau
+  if(waste.length>0){const card=waste[waste.length-1];for(let i=0;i<7;i++){if(canPlaceOnColumn(card,i)){highlightColumn(i);return;}}}
+  // Verifica movimentos no tableau
+  for(let from=0;from<7;from++){const stack=tableau[from];for(let i=0;i<stack.length;i++){if(!stack[i].face)continue;for(let to=0;to<7;to++){if(to!==from&&canPlaceOnColumn(stack[i],to)){highlightColumn(to);return;}}}}
+  alert('Nenhum movimento disponível!');
+}
+function highlightColumn(colIndex){
+  const col=document.querySelector(`.column[data-col='${colIndex}']`);
+  col.style.outline=`3px solid var(--accent)`;
+  setTimeout(()=>col.style.outline='none',1000);
+}
+
+document.getElementById('newBtn').onclick=()=>newGame();
+document.getElementById('hintBtn').onclick=()=>showHint();
+newGame();
+</script>
+</body>
+</html>
